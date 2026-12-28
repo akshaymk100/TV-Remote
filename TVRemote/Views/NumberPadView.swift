@@ -28,7 +28,7 @@ struct NumberPadView: View {
     }
 
     private func digit(_ value: Int) -> some View {
-        PressArea(name: "\(value)", action: { KeyCode.digit(value).map { tv.press($0) } }) {
+        PressArea(name: "\(value)", action: { if let key = KeyCode.digit(value) { tv.press(key) } }) {
             Text("\(value)")
                 .font(.title.weight(.medium))
                 .frame(width: 60, height: 60)

@@ -41,17 +41,17 @@ final class PairingController {
     }
 
     func submit(code text: String) {
-        guard phase == .enteringCode, let channel, let server = channel.serverKey,
+        guard phase == .enteringCode, let server = channel?.serverKey,
               let client = try? ClientIdentity.shared.get().publicKey
         else { return }
-        let secret = PairingCode(text)?.secret(client: client, server: server) { Data(SHA256.hash(data: $0)) }
-        guard let secret else {
+        let hash: (Data) -> Data = { Data(SHA256.hash(data: $0)) }
+        guard let secret = PairingCode(text)?.secret(client: client, server: server, sha256: hash) else {
             codeWasWrong = true
             return
         }
         codeWasWrong = false
         phase = .checking
-        channel.send(session.submit(secret: secret))
+        channel?.send(session.submit(secret: secret))
         failAfterTimeout()
     }
 

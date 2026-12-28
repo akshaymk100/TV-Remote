@@ -25,8 +25,8 @@ struct ClientIdentity {
         try check(status)
 
         for identity in result as? [SecIdentity] ?? [] {
-            var certificate: SecCertificate?
-            guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate,
+            var copied: SecCertificate?
+            guard SecIdentityCopyCertificate(identity, &copied) == errSecSuccess, let certificate = copied,
                   SecCertificateCopySubjectSummary(certificate) as String? == commonName,
                   let publicKey = RSAPublicKey(certificate: certificate)
             else { continue }

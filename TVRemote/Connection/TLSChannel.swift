@@ -41,8 +41,8 @@ final class TLSChannel {
         // TVs use self-signed certificates, so there is no authority to check against. What proves
         // the TV's identity is the pairing code, which is derived from the key captured here.
         sec_protocol_options_set_verify_block(security, { _, trust, complete in
-            let trust = sec_trust_copy_ref(trust).takeRetainedValue()
-            let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
+            let serverTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+            let leaf = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate])?.first
             MainActor.assumeIsolated {
                 box.key = leaf.flatMap(RSAPublicKey.init(certificate:))
             }

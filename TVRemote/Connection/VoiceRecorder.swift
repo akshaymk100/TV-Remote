@@ -5,8 +5,9 @@ import AVFoundation
 final class VoiceRecorder: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let onChunk: @MainActor (Data) -> Void
-    /// Only touched by the audio tap while recording, and by `stop` after the tap is removed.
+    /// Converted audio that doesn't fill a chunk yet. The audio thread adds to it, so `lock` protects it.
     private var pending = Data()
+    private let lock = NSLock()
 
     init(onChunk: @escaping @MainActor (Data) -> Void) {
         self.onChunk = onChunk
@@ -42,8 +43,10 @@ final class VoiceRecorder: @unchecked Sendable {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        defer { pending = Data() }
-        return pending
+        return lock.withLock {
+            defer { pending = Data() }
+            return pending
+        }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter, to format: AVAudioFormat) {
@@ -51,18 +54,25 @@ final class VoiceRecorder: @unchecked Sendable {
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
 
-        var isConsumed = false
+        nonisolated(unsafe) var isConsumed = false
         converter.convert(to: output, error: nil) { _, status in
             status.pointee = isConsumed ? .noDataNow : .haveData
             defer { isConsumed = true }
             return isConsumed ? nil : buffer
         }
         guard output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return }
-        pending.append(Data(bytes: samples, count: Int(output.frameLength) * MemoryLayout<Int16>.size))
+        let converted = Data(bytes: samples, count: Int(output.frameLength) * MemoryLayout<Int16>.size)
 
-        while pending.count >= RemoteSession.voiceChunkSize {
-            let chunk = Data(pending.prefix(RemoteSession.voiceChunkSize))
-            pending = Data(pending.dropFirst(RemoteSession.voiceChunkSize))
+        let chunks = lock.withLock {
+            pending.append(converted)
+            var chunks: [Data] = []
+            while pending.count >= RemoteSession.voiceChunkSize {
+                chunks.append(Data(pending.prefix(RemoteSession.voiceChunkSize)))
+                pending = Data(pending.dropFirst(RemoteSession.voiceChunkSize))
+            }
+            return chunks
+        }
+        for chunk in chunks {
             DispatchQueue.main.async { [onChunk] in
                 MainActor.assumeIsolated { onChunk(chunk) }
             }

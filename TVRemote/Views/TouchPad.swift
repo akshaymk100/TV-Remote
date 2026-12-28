@@ -45,7 +45,7 @@ struct TouchPad: View {
 
     private func moved(to location: CGPoint) {
         guard let anchor else {
-            anchor = location
+            self.anchor = location
             hasMoved = false
             isLongPress = false
             longPressTimer = Task {
