@@ -1,0 +1,142 @@
+import XCTest
+@testable import AndroidTVKit
+
+final class PairingTests: XCTestCase {
+    func testWholeConversation() {
+        var session = PairingSession()
+        XCTAssertEqual(session.start(clientName: "My iPhone"), Vectors.pairingRequest)
+        XCTAssertEqual(session.receive(Vectors.tvPairingAck), [.send(Vectors.pairingOptions)])
+        XCTAssertEqual(session.receive(Vectors.tvOptions), [.send(Vectors.pairingConfiguration)])
+        XCTAssertEqual(session.receive(Vectors.tvConfigurationAck), [.codeRequested])
+        XCTAssertEqual(session.submit(secret: Data(0..<32)), Vectors.pairingSecret)
+        XCTAssertEqual(session.receive(Vectors.tvSecretAck), [.paired])
+    }
+
+    func testRejectedCode() {
+        var session = PairingSession()
+        XCTAssertEqual(session.receive(Vectors.tvBadSecret), [.failed(.rejected(status: 402))])
+    }
+
+    func testSecret() throws {
+        let client = try XCTUnwrap(RSAPublicKey(pkcs1: Vectors.clientKey))
+        let server = try XCTUnwrap(RSAPublicKey(pkcs1: Vectors.serverKey))
+        var hashed = Data()
+        let secret = PairingCode(Vectors.code.lowercased())?.secret(client: client, server: server) {
+            hashed = $0
+            return Vectors.secret
+        }
+        XCTAssertEqual(hashed, Vectors.secretInput)
+        XCTAssertEqual(secret, Vectors.secret)
+    }
+
+    func testMistypedCodeIsCaughtLocally() throws {
+        let key = try XCTUnwrap(RSAPublicKey(pkcs1: Vectors.clientKey))
+        let code = try XCTUnwrap(PairingCode("00BEEF"))
+        XCTAssertNil(code.secret(client: key, server: key) { _ in Data([0xFF]) })
+    }
+
+    func testCodeFormat() {
+        XCTAssertNotNil(PairingCode("a1B2c3"))
+        for bad in ["", "12345", "1234567", "12345G", "１２３４５６"] {
+            XCTAssertNil(PairingCode(bad), bad)
+        }
+    }
+}
+
+final class CertificateTests: XCTestCase {
+    func testMatchesReferenceByteForByte() {
+        let certificate = SelfSignedCertificate.make(commonName: "TV Remote", publicKey: Vectors.clientKey) { body in
+            XCTAssertEqual(body, Vectors.certificateBody)
+            return Vectors.certificateSignature
+        }
+        XCTAssertEqual(certificate, Vectors.certificate)
+    }
+
+    func testRejectsMalformedKeys() {
+        XCTAssertNil(RSAPublicKey(pkcs1: Data()))
+        for length in 0..<Vectors.clientKey.count {
+            XCTAssertNil(RSAPublicKey(pkcs1: Vectors.clientKey.prefix(length)))
+        }
+    }
+}
+
+final class RemoteTests: XCTestCase {
+    func testHandshakeAgreesOnSharedFeatures() {
+        var session = RemoteSession()
+        XCTAssertTrue(session.supportsVoice)
+        XCTAssertEqual(session.receive(Vectors.tvConfigure), [
+            .send(Vectors.configureReply), .info(TVInfo(manufacturer: "Sony", model: "BRAVIA 4K")),
+        ])
+        XCTAssertEqual(session.receive(Vectors.tvSetActive), [.send(Vectors.setActiveReply)])
+        XCTAssertEqual(session.receive(Vectors.tvOn), [.power(isOn: true)])
+        XCTAssertEqual(session.receive(Vectors.tvOff), [.power(isOn: false)])
+        XCTAssertTrue(session.supportsVoice)
+    }
+
+    func testTVWithoutVoice() {
+        var session = RemoteSession()
+        _ = session.receive(Vectors.tvConfigureNoVoice)
+        XCTAssertFalse(session.supportsVoice)
+    }
+
+    func testStatusUpdates() {
+        var session = RemoteSession()
+        XCTAssertEqual(session.receive(Vectors.tvPing), [.send(Vectors.pingReply)])
+        XCTAssertEqual(session.receive(Vectors.tvVolume), [.volume(TVVolume(level: 13, maximum: 100, isMuted: true))])
+        XCTAssertEqual(session.receive(Vectors.tvApp), [.currentApp(package: "com.netflix.ninja")])
+        XCTAssertEqual(session.receive(Vectors.tvVoiceBegin), [.voiceStarted(session: 42)])
+    }
+
+    func testCommands() {
+        var session = RemoteSession()
+        XCTAssertEqual(session.key(.home), Vectors.keyHome)
+        XCTAssertEqual(session.key(.dpadCenter, .startLong), Vectors.keyCenterLong)
+        XCTAssertEqual(session.launch("https://www.youtube.com"), Vectors.launchLink)
+        XCTAssertEqual(session.launch("com.netflix.ninja"), Vectors.launchPackage)
+        XCTAssertEqual(session.voiceBegin(session: 42), Vectors.voiceBegin)
+        XCTAssertEqual(session.voice(samples: Data([1, 2]), session: 42), Vectors.voicePayload)
+        XCTAssertEqual(session.voiceEnd(session: 42), Vectors.voiceEnd)
+        _ = session.receive(Vectors.tvApp) // carries the counters that text has to echo
+        XCTAssertEqual(session.insert(text: "नमस्ते tv"), Vectors.insertText)
+    }
+
+    func testMessagesSplitAndJoinedAcrossPackets() {
+        var session = RemoteSession()
+        let stream = Vectors.tvVolume + Vectors.tvApp + Vectors.tvOn
+        let expected: [RemoteSession.Event] = [
+            .volume(TVVolume(level: 13, maximum: 100, isMuted: true)),
+            .currentApp(package: "com.netflix.ninja"),
+            .power(isOn: true),
+        ]
+        XCTAssertEqual(session.receive(stream), expected)
+        XCTAssertEqual(stream.flatMap { session.receive(Data([$0])) }, expected)
+    }
+
+    func testBadInput() {
+        var skipsOne = RemoteSession()
+        XCTAssertEqual(skipsOne.receive(Data([0x02, 0x0A, 0x7F]) + Vectors.tvOn), [.power(isOn: true)])
+        var tooLarge = RemoteSession()
+        XCTAssertEqual(tooLarge.receive(Data([0xFF, 0xFF, 0xFF, 0xFF, 0x7F])), [.failed])
+        var endless = RemoteSession()
+        XCTAssertEqual(endless.receive(Data(repeating: 0xFF, count: 12)), [.failed])
+    }
+
+    func testSurvivesRandomBytes() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<5000 {
+            var session = RemoteSession()
+            let body = Data((0..<Int.random(in: 0..<60)).map { _ in UInt8.random(in: 0...255, using: &generator) })
+            _ = session.receive(FrameDecoder.frame(body))
+            _ = session.receive(body)
+        }
+    }
+}
+
+final class KeyCodeTests: XCTestCase {
+    func testImplicitValues() {
+        XCTAssertEqual(KeyCode.digit9.rawValue, 16)
+        XCTAssertEqual(KeyCode.dpadCenter.rawValue, 23)
+        XCTAssertEqual(KeyCode.digit(0), .digit0)
+        XCTAssertNil(KeyCode.digit(10))
+    }
+}
