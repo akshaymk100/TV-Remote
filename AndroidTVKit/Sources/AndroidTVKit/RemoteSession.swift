@@ -81,10 +81,9 @@ public struct RemoteSession {
         }
     }
 
-    /// Opens an app. `target` is a deep link such as `https://www.youtube.com` or an Android package name.
-    public func launch(_ target: String) -> Data {
-        let link = target.contains(":") ? target : "market://launch?id=\(target)"
-        return message(Field.appLink) { $0.string(1, link) }
+    /// Opens a link, which is how apps are launched. See `AppLinks`.
+    public func open(link: String) -> Data {
+        message(Field.appLink) { $0.string(1, link) }
     }
 
     /// Inserts text at the cursor of the text field that has the focus on the TV.

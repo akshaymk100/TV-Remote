@@ -70,7 +70,7 @@ private struct ShortcutEditor: View {
             } header: {
                 Text("Android package or link")
             } footer: {
-                Text("If a shortcut doesn't open, start the app on the TV yourself, then come back here and use the open app.")
+                Text("If a package name doesn't open the app, try its website instead, such as https://www.example.com.")
             }
         }
         .navigationTitle(shortcut.name)

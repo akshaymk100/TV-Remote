@@ -71,8 +71,6 @@ add("pingReply", R(remote_ping_response=remote.RemotePingResponse(val1=-7)))
 add("keyHome", R(remote_key_inject=remote.RemoteKeyInject(key_code="KEYCODE_HOME", direction="SHORT")))
 add("keyCenterLong", R(remote_key_inject=remote.RemoteKeyInject(key_code="KEYCODE_DPAD_CENTER", direction="START_LONG")))
 add("launchLink", R(remote_app_link_launch_request=remote.RemoteAppLinkLaunchRequest(app_link="https://www.youtube.com")))
-add("launchPackage", R(remote_app_link_launch_request=remote.RemoteAppLinkLaunchRequest(
-    app_link="market://launch?id=com.netflix.ninja")))
 text = "नमस्ते tv"
 add("insertText", R(remote_ime_batch_edit=remote.RemoteImeBatchEdit(ime_counter=5, field_counter=9, edit_info=[
     remote.RemoteEditInfo(insert=1, text_field_status=remote.RemoteImeObject(start=len(text), end=len(text), value=text))])))

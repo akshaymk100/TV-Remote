@@ -91,8 +91,7 @@ final class RemoteTests: XCTestCase {
         var session = RemoteSession()
         XCTAssertEqual(session.key(.home), Vectors.keyHome)
         XCTAssertEqual(session.key(.dpadCenter, .startLong), Vectors.keyCenterLong)
-        XCTAssertEqual(session.launch("https://www.youtube.com"), Vectors.launchLink)
-        XCTAssertEqual(session.launch("com.netflix.ninja"), Vectors.launchPackage)
+        XCTAssertEqual(session.open(link: "https://www.youtube.com"), Vectors.launchLink)
         XCTAssertEqual(session.voiceBegin(session: 42), Vectors.voiceBegin)
         XCTAssertEqual(session.voice(samples: Data([1, 2]), session: 42), Vectors.voicePayload)
         XCTAssertEqual(session.voiceEnd(session: 42), Vectors.voiceEnd)
@@ -129,6 +128,31 @@ final class RemoteTests: XCTestCase {
             _ = session.receive(FrameDecoder.frame(body))
             _ = session.receive(body)
         }
+    }
+}
+
+final class AppLinksTests: XCTestCase {
+    func testKnownAppsUseTheirOwnLinksFirst() {
+        XCTAssertEqual(AppLinks(target: "com.netflix.ninja").links, [
+            "netflix://", "https://www.netflix.com/title", "market://launch?id=com.netflix.ninja",
+        ])
+        for package in ["com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom", "in.startv.hotstar"] {
+            XCTAssertFalse(AppLinks(target: package).links[0].hasPrefix("market:"), package)
+        }
+    }
+
+    func testOtherTargets() {
+        XCTAssertEqual(AppLinks(target: "com.example.app").links, ["market://launch?id=com.example.app"])
+        XCTAssertEqual(AppLinks(target: "https://example.com").links, ["https://example.com"])
+    }
+
+    func testRecognisesThatTheAppOpened() {
+        let hotstar = AppLinks(target: "in.startv.hotstar")
+        XCTAssertFalse(hotstar.isOpen(before: "launcher", now: "launcher"))
+        XCTAssertFalse(hotstar.isOpen(before: "launcher", now: "com.android.vending"))
+        XCTAssertTrue(hotstar.isOpen(before: "launcher", now: "in.startv.hotstar.dplus.tv"))
+        XCTAssertTrue(hotstar.isOpen(before: "launcher", now: "a.renamed.app"))
+        XCTAssertTrue(hotstar.isOpen(before: "in.startv.hotstar", now: "in.startv.hotstar"))
     }
 }
 

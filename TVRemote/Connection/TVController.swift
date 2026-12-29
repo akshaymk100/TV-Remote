@@ -28,6 +28,8 @@ final class TVController {
     private(set) var volume: TVVolume?
     private(set) var currentApp = ""
     private(set) var voice = Voice.idle
+    /// The name of a shortcut that the TV did not open.
+    var failedLaunch: String?
 
     let settings: AppSettings
 
@@ -40,6 +42,8 @@ final class TVController {
     @ObservationIgnored private var silentRefusals = 0
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
+
+    @ObservationIgnored private var launching: Task<Void, Never>?
 
     @ObservationIgnored private var recorder: VoiceRecorder?
     @ObservationIgnored private var voiceSession: Int?
@@ -120,6 +124,7 @@ final class TVController {
     private func disconnect() {
         retry?.cancel()
         watchdog?.cancel()
+        launching?.cancel()
         stopVoice(notifyTV: isConnected)
         channel?.close()
         channel = nil
@@ -201,11 +206,30 @@ final class TVController {
     // MARK: Commands
 
     func press(_ key: KeyCode, _ direction: KeyDirection = .short) {
+        // Whoever is already navigating doesn't want another attempt to open an app to interrupt.
+        launching?.cancel()
         send(session.key(key, direction))
     }
 
+    /// Opens an app, trying each of its links until the TV reports that something opened.
     func launch(_ shortcut: AppShortcut) {
-        send(session.launch(shortcut.target))
+        launching?.cancel()
+        let app = AppLinks(target: shortcut.target)
+        let before = currentApp
+        launching = Task { [weak self] in
+            for link in app.links {
+                guard let self, !Task.isCancelled else { return }
+                send(session.open(link: link))
+                // Some TVs don't say which app is open. Then there is no telling whether to go on.
+                guard isConnected, !before.isEmpty else { return }
+                for _ in 0..<40 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    let now = self.currentApp
+                    if Task.isCancelled || app.isOpen(before: before, now: now) { return }
+                }
+            }
+            self?.failedLaunch = shortcut.name
+        }
     }
 
     func type(_ text: String) {

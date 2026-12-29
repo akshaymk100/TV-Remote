@@ -48,7 +48,9 @@ final class RemoteUITests: XCTestCase {
         for (button, event) in [
             ("Home", "KEYCODE_HOME SHORT"), ("Back", "KEYCODE_BACK SHORT"), ("Mute", "KEYCODE_VOLUME_MUTE SHORT"),
             ("Channel down", "KEYCODE_CHANNEL_DOWN SHORT"),
-            ("Netflix", "launch market://launch?id=com.netflix.ninja"),
+            ("Netflix", "launch netflix://"),
+            // The mock TV ignores this app's first link, so the second one has to be tried.
+            ("JioHotstar", "launch hotstar://"),
         ] {
             app.buttons[button].tap()
             expectEvent(event)
@@ -60,6 +62,7 @@ final class RemoteUITests: XCTestCase {
         expectEvent("KEYCODE_DPAD_CENTER SHORT")
         pad.swipeLeft()
         expectEvent("KEYCODE_DPAD_LEFT SHORT")
+        XCTAssertEqual(try events().filter { $0 == "KEYCODE_DPAD_LEFT SHORT" }.count, 1, "One swipe is one step")
         pad.swipeDown()
         expectEvent("KEYCODE_DPAD_DOWN SHORT")
         pad.press(forDuration: 1)
@@ -86,6 +89,10 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["volumeLevel"].waitForExistence(timeout: 15))
         app.buttons["Power"].tap()
         expectEvent("KEYCODE_POWER SHORT")
+    }
+
+    private func events() throws -> [Substring] {
+        try String(contentsOf: state.appendingPathComponent("events.txt"), encoding: .utf8).split(separator: "\n")
     }
 
     private func expectEvent(_ event: String, file: StaticString = #filePath, line: UInt = #line) {

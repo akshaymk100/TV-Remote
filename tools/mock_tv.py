@@ -33,6 +33,13 @@ events_file.write_text("")
 cert_pem, key_pem = generate_selfsigned_cert("atvremote/mock/mock/Mock TV/00:00:00:00:00:00")
 tv_certificate = load_pem_x509_certificate(cert_pem)
 paired: set[bytes] = set()
+# The links that open something. Like on many real TVs, market:// links don't.
+APPS = {
+    "netflix://": "com.netflix.ninja",
+    "https://www.youtube.com": "com.google.android.youtube.tv",
+    "https://app.primevideo.com": "com.amazon.amazonvideo.livingroom",
+    "hotstar://": "in.startv.hotstar",
+}
 volume = {"level": 13, "muted": False}
 lock = threading.Lock()
 
@@ -152,7 +159,10 @@ def control(connection, phone):
             if "VOLUME" in key:
                 send_volume()
         elif kind == "remote_app_link_launch_request":
-            log(f"launch {message.remote_app_link_launch_request.app_link}")
+            link = message.remote_app_link_launch_request.app_link
+            log(f"launch {link}")
+            if link in APPS:
+                send_app(APPS[link])
         elif kind == "remote_ime_batch_edit":
             edit = message.remote_ime_batch_edit
             log(f"text {edit.ime_counter} {edit.field_counter} {edit.edit_info[0].text_field_status.value}")

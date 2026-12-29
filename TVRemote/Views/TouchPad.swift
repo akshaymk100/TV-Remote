@@ -1,18 +1,17 @@
 import AndroidTVKit
 import SwiftUI
 
-/// Swipe to move the selection, tap to select, hold for a long press.
+/// Swipe to move the selection by exactly one step, however long the swipe is. Tap to select, hold for a long press.
 struct TouchPad: View {
     @Environment(AppSettings.self) private var settings
     @AppStorage("hasUsedTouchPad") private var hasUsedTouchPad = false
     let press: (KeyCode, KeyDirection) -> Void
 
-    private static let firstStep = 24.0
-    private static let nextStep = 44.0
+    private static let swipeDistance = 24.0
 
     @GestureState private var isTouching = false
-    /// Where the finger was when the last key was sent. Nil when there is no touch.
-    @State private var anchor: CGPoint?
+    /// Where the finger went down. Nil when there is no touch.
+    @State private var start: CGPoint?
     @State private var hasMoved = false
     @State private var isLongPress = false
     @State private var longPressTimer: Task<Void, Never>?
@@ -44,8 +43,8 @@ struct TouchPad: View {
     }
 
     private func moved(to location: CGPoint) {
-        guard let anchor else {
-            self.anchor = location
+        guard let start else {
+            self.start = location
             hasMoved = false
             isLongPress = false
             longPressTimer = Task {
@@ -56,28 +55,22 @@ struct TouchPad: View {
             }
             return
         }
-        guard !isLongPress else { return }
+        guard !hasMoved, !isLongPress else { return }
 
-        let dx = location.x - anchor.x, dy = location.y - anchor.y
-        let distance = max(abs(dx), abs(dy))
-        guard distance >= (hasMoved ? Self.nextStep : Self.firstStep) else { return }
-
-        longPressTimer?.cancel()
-        let key: KeyCode = if abs(dx) > abs(dy) {
-            dx > 0 ? .dpadRight : .dpadLeft
-        } else {
-            dy > 0 ? .dpadDown : .dpadUp
-        }
-        // A quick swipe can cover several steps between two updates.
-        let steps = hasMoved ? Int(distance / Self.nextStep) : 1 + Int((distance - Self.firstStep) / Self.nextStep)
-        for _ in 0..<steps { send(key, .short) }
+        let dx = location.x - start.x, dy = location.y - start.y
+        guard max(abs(dx), abs(dy)) >= Self.swipeDistance else { return }
         hasMoved = true
-        self.anchor = location
+        longPressTimer?.cancel()
+        if abs(dx) > abs(dy) {
+            send(dx > 0 ? .dpadRight : .dpadLeft, .short)
+        } else {
+            send(dy > 0 ? .dpadDown : .dpadUp, .short)
+        }
     }
 
     private func ended(isCancelled: Bool) {
-        guard anchor != nil else { return }
-        anchor = nil
+        guard start != nil else { return }
+        start = nil
         longPressTimer?.cancel()
         if isLongPress {
             press(.dpadCenter, .endLong)

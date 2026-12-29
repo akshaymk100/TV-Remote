@@ -2,7 +2,7 @@
 
 An ad-free iPhone remote for Android TV and Google TV (Sony, TCL, Xiaomi, OnePlus, Hisense, Philips, Chromecast with Google TV and others). It talks to the TV directly over your Wi-Fi: no account, no server, no tracking and no third-party code.
 
-- Touchpad: swipe to move, tap to select, hold for a long press. Tap the second dot for arrow buttons.
+- Touchpad: each swipe moves one step, tap to select, hold for a long press. Tap the second dot for arrow buttons.
 - Volume with the TV's real level, mute, channels, home, back and power
 - App shortcuts you can edit, reorder and add to
 - Phone keyboard for text fields on the TV, number pad, and play, rewind and fast forward
@@ -30,7 +30,7 @@ If the TV doesn't appear, enter its IP address. Guest networks and "AP isolation
 
 ### If something doesn't work
 
-- **A shortcut doesn't open its app:** TVs differ in which version of an app they have. Open the app on the TV yourself, then in the remote go to Settings › the shortcut › **Use the open app**.
+- **A shortcut doesn't open its app:** the well-known apps are opened with their own links. Others are opened by package name, which a Play Store change broke on many TVs. In the remote, go to Settings › the shortcut and enter the app's website or link instead.
 - **The remote can't turn the TV on:** some TVs switch off Wi-Fi in standby. Look for a setting such as *Network standby*, *Remote start* or *Quick start* on the TV.
 - **Commands do nothing although it is connected:** on the TV, clear the data of the *Android TV Remote Service* system app, then pair again.
 

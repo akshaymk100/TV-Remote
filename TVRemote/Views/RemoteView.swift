@@ -21,6 +21,14 @@ struct RemoteView: View {
         }
         .padding(.vertical, 12)
         .background(Theme.background.ignoresSafeArea())
+        .alert(
+            "\(tv.failedLaunch ?? "The app") didn't open",
+            isPresented: Binding { tv.failedLaunch != nil } set: { if !$0 { tv.failedLaunch = nil } }
+        ) {
+            Button("OK") {}
+        } message: {
+            Text("Check that it's installed on the TV. You can change how it's opened under App shortcuts in Settings.")
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addTV: AddTVView()
