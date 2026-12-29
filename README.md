@@ -30,7 +30,7 @@ If the TV doesn't appear, enter its IP address. Guest networks and "AP isolation
 
 ### If something doesn't work
 
-- **A shortcut doesn't open its app:** the well-known apps are opened with their own links. Others are opened by package name, which a Play Store change broke on many TVs. In the remote, go to Settings › the shortcut and enter the app's website or link instead.
+- **A shortcut doesn't open its app:** the well-known apps are opened with their own links. Others are opened by package name, which a Play Store change broke on many TVs. If only its Play Store page opens, select **Open** there, or go to Settings › the shortcut in the remote and enter the app's website or link.
 - **The remote can't turn the TV on:** some TVs switch off Wi-Fi in standby. Look for a setting such as *Network standby*, *Remote start* or *Quick start* on the TV.
 - **Commands do nothing although it is connected:** on the TV, clear the data of the *Android TV Remote Service* system app, then pair again.
 

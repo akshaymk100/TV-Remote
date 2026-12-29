@@ -62,6 +62,8 @@ add("tvVolume", R(remote_set_volume_level=remote.RemoteSetVolumeLevel(
 add("tvApp", R(remote_ime_key_inject=remote.RemoteImeKeyInject(
     app_info=remote.RemoteAppInfo(counter=5, app_package="com.netflix.ninja"),
     text_field_status=remote.RemoteTextFieldStatus(counter_field=9))))
+add("tvError", R(remote_error=remote.RemoteError(value=True, message=R(
+    remote_app_link_launch_request=remote.RemoteAppLinkLaunchRequest(app_link="nothing://")))))
 add("tvVoiceBegin", R(remote_voice_begin=remote.RemoteVoiceBegin(session_id=42)))
 # Remote, phone to TV
 info = remote.RemoteDeviceInfo(unknown1=1, unknown2="1", package_name="atvremote", app_version="1.0.0")

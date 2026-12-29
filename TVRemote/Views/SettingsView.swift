@@ -6,6 +6,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isAddingTV = false
 
+    /// Shown so that it's easy to tell which version is on the phone.
+    private static let version = "1.2"
+
     var body: some View {
         @Bindable var settings = settings
         NavigationStack {
@@ -40,6 +43,8 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle("Vibrate on touch", isOn: $settings.usesHaptics)
+                } footer: {
+                    Text("TV Remote \(Self.version)")
                 }
             }
             .navigationTitle("Settings")

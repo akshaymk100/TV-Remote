@@ -22,12 +22,13 @@ struct RemoteView: View {
         .padding(.vertical, 12)
         .background(Theme.background.ignoresSafeArea())
         .alert(
-            "\(tv.failedLaunch ?? "The app") didn't open",
-            isPresented: Binding { tv.failedLaunch != nil } set: { if !$0 { tv.failedLaunch = nil } }
-        ) {
+            tv.launchProblem?.title ?? "",
+            isPresented: Binding(get: { tv.launchProblem != nil }, set: { if !$0 { tv.launchProblem = nil } }),
+            presenting: tv.launchProblem
+        ) { _ in
             Button("OK") {}
-        } message: {
-            Text("Check that it's installed on the TV. You can change how it's opened under App shortcuts in Settings.")
+        } message: { problem in
+            Text(problem.message)
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {

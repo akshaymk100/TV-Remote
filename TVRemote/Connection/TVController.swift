@@ -6,7 +6,7 @@ import Observation
 /// Keeps the selected TV connected while the app is open, and sends it commands.
 @MainActor
 @Observable
-final class TVController {
+final class TVController: LaunchTarget {
     enum Status {
         case noTV
         case connecting
@@ -19,6 +19,11 @@ final class TVController {
         case unusable(String)
     }
 
+    struct LaunchProblem {
+        let title: String
+        let message: String
+    }
+
     enum Voice {
         case idle, starting, listening
     }
@@ -28,8 +33,7 @@ final class TVController {
     private(set) var volume: TVVolume?
     private(set) var currentApp = ""
     private(set) var voice = Voice.idle
-    /// The name of a shortcut that the TV did not open.
-    var failedLaunch: String?
+    var launchProblem: LaunchProblem?
 
     let settings: AppSettings
 
@@ -43,6 +47,8 @@ final class TVController {
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
 
+    @ObservationIgnored private let launcher = AppLauncher()
+    /// Outlives a lost connection, because the TV hangs up when it can't open a link.
     @ObservationIgnored private var launching: Task<Void, Never>?
 
     @ObservationIgnored private var recorder: VoiceRecorder?
@@ -68,6 +74,7 @@ final class TVController {
 
     func deactivate() {
         isActive = false
+        launching?.cancel()
         disconnect()
     }
 
@@ -88,6 +95,7 @@ final class TVController {
     func connectAfresh() {
         failedAttempts = 0
         silentRefusals = 0
+        launching?.cancel()
         volume = nil
         currentApp = ""
         isOn = false
@@ -124,7 +132,6 @@ final class TVController {
     private func disconnect() {
         retry?.cancel()
         watchdog?.cancel()
-        launching?.cancel()
         stopVoice(notifyTV: isConnected)
         channel?.close()
         channel = nil
@@ -133,6 +140,7 @@ final class TVController {
     private func connectionFailed() {
         // A connection that worked gets a quick, silent first retry.
         let wasConnected = isConnected
+        launcher.linkRejected()
         disconnect()
         failedAttempts += 1
         // Some TVs just hang up on a phone they don't know, instead of refusing its certificate.
@@ -198,6 +206,8 @@ final class TVController {
             voiceStarted(id)
         case .voiceEnded:
             stopVoice(notifyTV: false)
+        case .rejected:
+            launcher.linkRejected()
         case .failed:
             connectionFailed()
         }
@@ -211,25 +221,29 @@ final class TVController {
         send(session.key(key, direction))
     }
 
-    /// Opens an app, trying each of its links until the TV reports that something opened.
     func launch(_ shortcut: AppShortcut) {
         launching?.cancel()
-        let app = AppLinks(target: shortcut.target)
-        let before = currentApp
-        launching = Task { [weak self] in
-            for link in app.links {
-                guard let self, !Task.isCancelled else { return }
-                send(session.open(link: link))
-                // Some TVs don't say which app is open. Then there is no telling whether to go on.
-                guard isConnected, !before.isEmpty else { return }
-                for _ in 0..<40 {
-                    try? await Task.sleep(for: .milliseconds(100))
-                    let now = self.currentApp
-                    if Task.isCancelled || app.isOpen(before: before, now: now) { return }
-                }
+        guard isConnected else { return reconnectIfUnreachable() }
+        launching = Task {
+            switch await launcher.launch(shortcut.target, on: self) {
+            case .opened, .unconfirmed, .cancelled:
+                break
+            case .storePage:
+                launchProblem = LaunchProblem(
+                    title: "\(shortcut.name) can't be opened directly",
+                    message: "Its Play Store page is on the TV instead. Select Open there."
+                )
+            case .failed:
+                launchProblem = LaunchProblem(
+                    title: "\(shortcut.name) didn't open",
+                    message: "Check that it's installed on the TV. You can change how it's opened under App shortcuts in Settings."
+                )
             }
-            self?.failedLaunch = shortcut.name
         }
+    }
+
+    func open(link: String) {
+        send(session.open(link: link))
     }
 
     func type(_ text: String) {
@@ -240,10 +254,14 @@ final class TVController {
     private func send(_ command: Data) {
         if isConnected {
             channel?.send(command)
-        } else if case .unreachable = status {
-            // The person is trying to use the remote, so don't wait for the next scheduled attempt.
-            connect()
+        } else {
+            reconnectIfUnreachable()
         }
+    }
+
+    /// The person is trying to use the remote, so don't wait for the next scheduled attempt.
+    private func reconnectIfUnreachable() {
+        if case .unreachable = status { connect() }
     }
 
     // MARK: Voice

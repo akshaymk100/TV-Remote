@@ -34,11 +34,12 @@ cert_pem, key_pem = generate_selfsigned_cert("atvremote/mock/mock/Mock TV/00:00:
 tv_certificate = load_pem_x509_certificate(cert_pem)
 paired: set[bytes] = set()
 # The links that open something. Like on many real TVs, market:// links don't.
+# As on a real TV, a website that no app handles is ignored, and any other unknown link is an error.
 APPS = {
     "netflix://": "com.netflix.ninja",
     "https://www.youtube.com": "com.google.android.youtube.tv",
     "https://app.primevideo.com": "com.amazon.amazonvideo.livingroom",
-    "hotstar://": "in.startv.hotstar",
+    "https://www.hotstar.com": "in.startv.hotstar",
 }
 volume = {"level": 13, "muted": False}
 lock = threading.Lock()
@@ -153,6 +154,8 @@ def control(connection, phone):
                 volume["level"] -= 1
             elif key == "KEYCODE_VOLUME_MUTE":
                 volume["muted"] = not volume["muted"]
+            elif key == "KEYCODE_HOME":
+                send_app("com.google.android.tvlauncher")
             elif key == "KEYCODE_POWER":
                 is_on = not is_on
                 send(remote_start=remote.RemoteStart(started=is_on))
@@ -163,6 +166,10 @@ def control(connection, phone):
             log(f"launch {link}")
             if link in APPS:
                 send_app(APPS[link])
+            elif not link.startswith("https://"):
+                send(remote_error=remote.RemoteError(value=True, message=message))
+                log("hung up")
+                return
         elif kind == "remote_ime_batch_edit":
             edit = message.remote_ime_batch_edit
             log(f"text {edit.ime_counter} {edit.field_counter} {edit.edit_info[0].text_field_status.value}")

@@ -29,6 +29,8 @@ public struct RemoteSession {
         /// The TV is ready for microphone audio.
         case voiceStarted(session: Int)
         case voiceEnded
+        /// The TV couldn't do what it was told, such as open a link. It usually hangs up next.
+        case rejected
         /// The stream is corrupt; close the connection.
         case failed
     }
@@ -46,7 +48,7 @@ public struct RemoteSession {
     }
 
     private enum Field {
-        static let configure = 1, setActive = 2
+        static let configure = 1, setActive = 2, error = 3
         static let pingRequest = 8, pingResponse = 9
         static let keyInject = 10
         static let imeKeyInject = 20, imeBatchEdit = 21, imeShowRequest = 22
@@ -189,6 +191,7 @@ public struct RemoteSession {
         if let voice = try incoming.message(Field.voiceBegin) {
             return [.voiceStarted(session: voice.int(1))]
         }
+        if incoming.has(Field.error) { return [.rejected] }
         if incoming.has(Field.voiceEnd) { return [.voiceEnded] }
         return []
     }

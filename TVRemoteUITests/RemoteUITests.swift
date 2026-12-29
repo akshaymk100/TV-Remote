@@ -49,8 +49,8 @@ final class RemoteUITests: XCTestCase {
             ("Home", "KEYCODE_HOME SHORT"), ("Back", "KEYCODE_BACK SHORT"), ("Mute", "KEYCODE_VOLUME_MUTE SHORT"),
             ("Channel down", "KEYCODE_CHANNEL_DOWN SHORT"),
             ("Netflix", "launch netflix://"),
-            // The mock TV ignores this app's first link, so the second one has to be tried.
-            ("JioHotstar", "launch hotstar://"),
+            // The mock TV rejects this app's first link and hangs up, so the second one has to be tried.
+            ("JioHotstar", "launch https://www.hotstar.com"),
         ] {
             app.buttons[button].tap()
             expectEvent(event)

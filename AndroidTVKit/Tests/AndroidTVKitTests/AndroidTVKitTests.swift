@@ -85,6 +85,7 @@ final class RemoteTests: XCTestCase {
         XCTAssertEqual(session.receive(Vectors.tvVolume), [.volume(TVVolume(level: 13, maximum: 100, isMuted: true))])
         XCTAssertEqual(session.receive(Vectors.tvApp), [.currentApp(package: "com.netflix.ninja")])
         XCTAssertEqual(session.receive(Vectors.tvVoiceBegin), [.voiceStarted(session: 42)])
+        XCTAssertEqual(session.receive(Vectors.tvError), [.rejected])
     }
 
     func testCommands() {
@@ -133,9 +134,7 @@ final class RemoteTests: XCTestCase {
 
 final class AppLinksTests: XCTestCase {
     func testKnownAppsUseTheirOwnLinksFirst() {
-        XCTAssertEqual(AppLinks(target: "com.netflix.ninja").links, [
-            "netflix://", "https://www.netflix.com/title", "market://launch?id=com.netflix.ninja",
-        ])
+        XCTAssertEqual(AppLinks(target: "com.netflix.ninja").links, ["netflix://", "https://www.netflix.com/title"])
         for package in ["com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom", "in.startv.hotstar"] {
             XCTAssertFalse(AppLinks(target: package).links[0].hasPrefix("market:"), package)
         }
@@ -153,6 +152,109 @@ final class AppLinksTests: XCTestCase {
         XCTAssertTrue(hotstar.isOpen(before: "launcher", now: "in.startv.hotstar.dplus.tv"))
         XCTAssertTrue(hotstar.isOpen(before: "launcher", now: "a.renamed.app"))
         XCTAssertTrue(hotstar.isOpen(before: "in.startv.hotstar", now: "in.startv.hotstar"))
+    }
+}
+
+/// A TV that opens some links, and rejects others the way real ones do: an error, then hanging up.
+@MainActor
+private final class FakeTV: LaunchTarget {
+    var isConnected = true
+    var currentApp: String
+    let apps: [String: String]
+    let ignored: Set<String>
+    let hangsUpAfterOpening: Bool
+    private(set) var links: [String] = []
+    let launcher: AppLauncher
+
+    init(showing: String = "launcher", apps: [String: String], ignores: Set<String> = [], hangsUpAfterOpening: Bool = false) {
+        currentApp = showing
+        self.apps = apps
+        ignored = ignores
+        self.hangsUpAfterOpening = hangsUpAfterOpening
+        var timing = AppLauncher.Timing()
+        timing.confirm = 0.3
+        timing.error = 0.2
+        timing.reconnect = 1
+        timing.settle = 0.2
+        launcher = AppLauncher(timing: timing)
+    }
+
+    func open(link: String) {
+        XCTAssertTrue(isConnected, "\(link) was sent without a connection")
+        links.append(link)
+        if ignored.contains(link) { return }
+        let app = apps[link]
+        Task {
+            try await Task.sleep(nanoseconds: 20_000_000)
+            if let app, !hangsUpAfterOpening { return currentApp = currentApp.isEmpty ? "" : app }
+            isConnected = false
+            launcher.linkRejected()
+            try await Task.sleep(nanoseconds: 200_000_000)
+            isConnected = true
+            if let app { currentApp = app }
+        }
+    }
+}
+
+@MainActor
+final class AppLauncherTests: XCTestCase {
+    private let hotstar = "in.startv.hotstar"
+
+    func testFirstLinkWorks() async {
+        let tv = FakeTV(apps: ["https://www.youtube.com": "com.google.android.youtube.tv"])
+        let outcome = await tv.launcher.launch("com.google.android.youtube.tv", on: tv)
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertEqual(tv.links, ["https://www.youtube.com"])
+    }
+
+    func testGoesOnAfterTheTVHangsUp() async {
+        let tv = FakeTV(apps: ["https://www.hotstar.com": hotstar])
+        let outcome = await tv.launcher.launch(hotstar, on: tv)
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertEqual(tv.links, ["hotstar://", "https://www.hotstar.com"])
+    }
+
+    func testHangingUpAfterOpeningIsNotAFailure() async {
+        let tv = FakeTV(apps: ["hotstar://": hotstar], hangsUpAfterOpening: true)
+        let outcome = await tv.launcher.launch(hotstar, on: tv)
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertEqual(tv.links, ["hotstar://"])
+    }
+
+    func testFallsBackToTheStorePage() async {
+        let store = "https://play.google.com/store/apps/details?id=\(hotstar)"
+        let tv = FakeTV(apps: [store: "com.android.vending"], ignores: ["https://www.hotstar.com"])
+        let outcome = await tv.launcher.launch(hotstar, on: tv)
+        XCTAssertEqual(outcome, .storePage)
+        XCTAssertEqual(tv.links, ["hotstar://", "https://www.hotstar.com", store])
+    }
+
+    func testReportsFailure() async {
+        let tv = FakeTV(apps: [:])
+        let outcome = await tv.launcher.launch("https://example.com", on: tv)
+        XCTAssertEqual(outcome, .failed)
+    }
+
+    func testTVThatDoesNotReportApps() async {
+        let working = FakeTV(showing: "", apps: ["netflix://": "com.netflix.ninja"])
+        let sent = await working.launcher.launch("com.netflix.ninja", on: working)
+        XCTAssertEqual(sent, .unconfirmed)
+        XCTAssertEqual(working.links, ["netflix://"])
+
+        let rejecting = FakeTV(showing: "", apps: ["https://www.netflix.com/title": "com.netflix.ninja"])
+        let second = await rejecting.launcher.launch("com.netflix.ninja", on: rejecting)
+        XCTAssertEqual(second, .unconfirmed)
+        XCTAssertEqual(rejecting.links, ["netflix://", "https://www.netflix.com/title"])
+    }
+
+    func testCancelling() async {
+        let tv = FakeTV(apps: [:], ignores: ["hotstar://"])
+        let launch = Task { await tv.launcher.launch(hotstar, on: tv) }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        launch.cancel()
+        let outcome = await launch.value
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(tv.links, ["hotstar://"])
     }
 }
 
