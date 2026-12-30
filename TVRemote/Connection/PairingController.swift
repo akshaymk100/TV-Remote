@@ -64,7 +64,8 @@ final class PairingController {
     private func handle(_ event: TLSChannel.Event) {
         switch event {
         case .ready:
-            channel?.send(session.start(clientName: "TV Remote"))
+            guard let name = try? ClientIdentity.shared.get().publicKey.phoneName else { return }
+            channel?.send(session.start(clientName: name))
         case .received(let data):
             for event in session.receive(data) { handle(event) }
         case .closed:

@@ -52,6 +52,13 @@ final class CertificateTests: XCTestCase {
         XCTAssertEqual(certificate, Vectors.certificate)
     }
 
+    func testEveryPhoneHasItsOwnName() throws {
+        let one = try XCTUnwrap(RSAPublicKey(pkcs1: Vectors.clientKey)).phoneName
+        let other = try XCTUnwrap(RSAPublicKey(pkcs1: Vectors.serverKey)).phoneName
+        XCTAssertNotNil(one.range(of: "^TV Remote [0-9A-F]{8}$", options: .regularExpression), one)
+        XCTAssertNotEqual(one, other)
+    }
+
     func testRejectsMalformedKeys() {
         XCTAssertNil(RSAPublicKey(pkcs1: Data()))
         for length in 0..<Vectors.clientKey.count {

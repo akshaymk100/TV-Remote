@@ -16,6 +16,14 @@ public struct RSAPublicKey: Equatable, Sendable {
         self.exponent = Data(exponent.drop { $0 == 0 })
         guard !self.modulus.isEmpty, !self.exponent.isEmpty else { return nil }
     }
+
+    /// The name by which the TV knows the phone with this key.
+    ///
+    /// It has to be different for every phone: TVs can take a second phone with the same name for a
+    /// replacement of the first, and forget the first one.
+    public var phoneName: String {
+        "TV Remote " + modulus.suffix(4).map { String(format: "%02X", $0) }.joined()
+    }
 }
 
 /// Builds the self-signed certificate that identifies this phone to the TV.

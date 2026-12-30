@@ -8,7 +8,6 @@ struct ClientIdentity {
     let identity: SecIdentity
     let publicKey: RSAPublicKey
 
-    private static let commonName = "TV Remote"
     private static let keyTag = Data("tvremote.client-key".utf8)
 
     static let shared = Result { try load() ?? create() }
@@ -27,8 +26,9 @@ struct ClientIdentity {
         for identity in result as? [SecIdentity] ?? [] {
             var copied: SecCertificate?
             guard SecIdentityCopyCertificate(identity, &copied) == errSecSuccess, let certificate = copied,
-                  SecCertificateCopySubjectSummary(certificate) as String? == commonName,
-                  let publicKey = RSAPublicKey(certificate: certificate)
+                  let publicKey = RSAPublicKey(certificate: certificate),
+                  // Up to version 1.2 every phone had the same name. Those certificates are replaced.
+                  SecCertificateCopySubjectSummary(certificate) as String? == publicKey.phoneName
             else { continue }
             return ClientIdentity(identity: identity, publicKey: publicKey)
         }
@@ -51,8 +51,9 @@ struct ClientIdentity {
         let privateKey = try unwrap { SecKeyCreateRandomKey(attributes as CFDictionary, $0) }
         guard let publicKey = SecKeyCopyPublicKey(privateKey) else { throw IdentityError.unavailable }
         let publicKeyData = try unwrap { SecKeyCopyExternalRepresentation(publicKey, $0) } as Data
+        guard let name = RSAPublicKey(pkcs1: publicKeyData)?.phoneName else { throw IdentityError.unavailable }
 
-        let der = try SelfSignedCertificate.make(commonName: commonName, publicKey: publicKeyData) { body in
+        let der = try SelfSignedCertificate.make(commonName: name, publicKey: publicKeyData) { body in
             try unwrap {
                 SecKeyCreateSignature(privateKey, .rsaSignatureMessagePKCS1v15SHA256, body as CFData, $0)
             } as Data

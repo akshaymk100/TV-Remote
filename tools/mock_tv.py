@@ -42,6 +42,8 @@ APPS = {
     "https://www.hotstar.com": "in.startv.hotstar",
 }
 volume = {"level": 13, "muted": False}
+# What is open stays open when a phone hangs up.
+showing = {"app": "com.google.android.tvlauncher"}
 lock = threading.Lock()
 
 
@@ -127,6 +129,7 @@ def control(connection, phone):
             player_model="Mock TV", volume_max=100, volume_level=volume["level"], volume_muted=volume["muted"]))
 
     def send_app(package):
+        showing["app"] = package
         send(remote_ime_key_inject=remote.RemoteImeKeyInject(
             app_info=remote.RemoteAppInfo(counter=3, app_package=package),
             text_field_status=remote.RemoteTextFieldStatus(counter_field=4)))
@@ -141,7 +144,7 @@ def control(connection, phone):
         elif kind == "remote_set_active":
             send(remote_start=remote.RemoteStart(started=True))
             send_volume()
-            send_app("com.google.android.tvlauncher")
+            send_app(showing["app"])
             send(remote_ping_request=remote.RemotePingRequest(val1=1))
         elif kind == "remote_ping_response":
             log("pong")
@@ -159,6 +162,8 @@ def control(connection, phone):
             elif key == "KEYCODE_POWER":
                 is_on = not is_on
                 send(remote_start=remote.RemoteStart(started=is_on))
+            elif key == "KEYCODE_SEARCH":
+                send(remote_voice_begin=remote.RemoteVoiceBegin(session_id=7))
             if "VOLUME" in key:
                 send_volume()
         elif kind == "remote_app_link_launch_request":

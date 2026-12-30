@@ -7,7 +7,7 @@ struct SettingsView: View {
     @State private var isAddingTV = false
 
     /// Shown so that it's easy to tell which version is on the phone.
-    private static let version = "1.2"
+    private static let version = "1.3"
 
     var body: some View {
         @Bindable var settings = settings
